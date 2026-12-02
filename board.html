@@ -9,6 +9,36 @@
 .qcard .ans{margin-top:8px;color:var(--green);font-weight:700}.qcard .who{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
 .qcard .who span{background:var(--blue);color:#fff;border-radius:20px;padding:2px 10px;font-size:15px;font-weight:700}
 .qcard.hot{border:2px solid var(--blue)}.hideans .ans{display:none}
+
+.qgrid{position:relative}.qcard .who{height:44px}
+.qcard.hot{border:2px solid var(--blue);animation:glow 1.6s ease-in-out infinite}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(30,136,229,.0)}50%{box-shadow:0 0 0 6px rgba(30,136,229,.25)}}
+.tok{position:absolute;left:0;top:0;width:122px;height:38px;border-radius:10px;color:#fff;font-weight:800;font-size:16px;display:flex;align-items:center;gap:6px;padding:0 8px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 3px 8px rgba(0,0,0,.2);transition:transform 1s cubic-bezier(.5,-0.3,.3,1.3),opacity .6s;z-index:5;pointer-events:none}
+.tok i{width:14px;height:14px;background:#fff;border-radius:3px;flex:none;animation:sq 1.2s linear infinite}
+@keyframes sq{to{transform:rotate(360deg)}}
+.tok.pop{animation:pop .5s ease}@keyframes pop{0%{scale:1}40%{scale:1.25}100%{scale:1}}
+.track{position:relative;background:#3B4066;border-radius:14px;padding:10px 0;margin-top:12px;overflow:hidden}
+.lane{position:relative;height:76px;border-bottom:3px dashed rgba(255,255,255,.35);margin:0 70px 0 0}
+.lane:last-child{border-bottom:0}
+.track .start{position:absolute;left:96px;top:0;bottom:0;width:4px;background:rgba(255,255,255,.6)}
+.track .finish{position:absolute;right:56px;top:0;bottom:0;width:22px;
+ background:repeating-conic-gradient(#fff 0 25%,#111 0 50%) 0 0/11px 11px}
+.ticks{position:absolute;left:100px;right:78px;top:0;bottom:0;display:flex;justify-content:space-between;pointer-events:none}
+.ticks span{width:0;border-left:1px dotted rgba(255,255,255,.25);position:relative}
+.ticks span b{position:absolute;bottom:2px;left:-12px;color:rgba(255,255,255,.55);font-size:12px}
+.car{position:absolute;top:10px;left:0;width:96px;transition:transform 1.4s cubic-bezier(.3,.9,.4,1.05)}
+.car svg{width:96px;height:48px;display:block}
+.car .wheel{transform-box:fill-box;transform-origin:center;animation:spin .35s linear infinite}
+.car.done .wheel{animation:none}@keyframes spin{to{transform:rotate(360deg)}}
+.car .nm{position:absolute;left:100px;top:6px;color:#fff;font-weight:800;font-size:20px;white-space:nowrap;text-shadow:0 1px 3px #000}
+.car .nm small{display:block;font-size:15px;color:#FFE08A}
+.car.done .nm{left:auto;right:100px;text-align:right}
+.car .puff{position:absolute;left:-26px;top:16px;font-size:24px;opacity:0}
+.car.boost .puff{animation:puff .9s ease-out}@keyframes puff{0%{opacity:1;transform:translateX(0)}100%{opacity:0;transform:translateX(-30px) scale(1.6)}}
+.car.boost svg{animation:shake .25s 3}@keyframes shake{50%{transform:translateY(-2px)}}
+.car.done svg{animation:hop .6s ease 2}@keyframes hop{50%{transform:translateY(-8px)}}
+.place{position:absolute;right:4px;top:22px;font-size:30px}
 @media(max-width:800px){.qgrid{grid-template-columns:1fr}}</style></head>
 <body>
 <header><img src="logo.png" alt="School logo"><div><small>KAUST MATHEMATICS COMPETITION · TRACK 2</small><h1>KMC Race · Live Board</h1></div></header>
@@ -22,6 +52,10 @@
     <div class="row" style="margin-top:12px"><button class="ghost" id="newRace">New race</button><span id="status" style="color:var(--mute)"></span></div>
   </div>
   <div id="winner"></div>
+  <div class="card" style="margin-top:16px">
+    <div class="row"><h2 style="margin:0;color:var(--navy)">🏎️ The race track</h2><span class="spacer"></span><span style="color:var(--mute)">Each car moves one step for every answered question</span></div>
+    <div class="track" id="track"><div class="start"></div><div class="finish"></div><div class="ticks" id="ticks"></div><div id="lanes"><div class="lane" style="color:#fff;display:flex;align-items:center;padding-left:120px;font-size:20px">Waiting for players…</div></div></div>
+  </div>
   <div class="card" style="margin-top:16px;padding:0;overflow:hidden">
     <table><thead><tr><th style="width:70px">#</th><th>Name</th><th>Progress</th><th>Now on</th><th>Score</th><th>Time</th></tr></thead><tbody id="rows">
       <tr><td colspan="6" style="color:var(--mute)">Waiting for players…</td></tr></tbody></table>
@@ -31,7 +65,7 @@
     <div class="qgrid" id="qgrid"></div>
   </div>
 </main>
-<script src="config.js?v=3"></script><script src="questions.js?v=3"></script>
+<script src="config.js?v=4"></script><script src="questions.js?v=4"></script>
 <script>
 const $ = id => document.getElementById(id);
 const P = new URLSearchParams(location.search);
@@ -52,7 +86,67 @@ async function poll() {
     $('status').textContent = 'Live · updated ' + new Date().toLocaleTimeString();
   } catch (e) { $('status').textContent = 'Connecting…'; }
 }
+
+const COLORS = ['#EF6C00', '#1E88E5', '#2E7D32', '#D32F2F', '#1F2A5C', '#8E24AA'];
+const colorOf = {}, arrived = [], lastAns = {};
+const col = id => colorOf[id] || (colorOf[id] = COLORS[Object.keys(colorOf).length % COLORS.length]);
+const carSvg = c => `<svg viewBox="0 0 96 48"><path d="M4 34 Q4 26 12 24 L24 22 L36 11 Q40 8 46 8 L62 8 Q68 8 72 13 L80 22 L88 24 Q94 26 94 32 L94 36 Q94 38 92 38 L6 38 Q4 38 4 36Z" fill="${c}" stroke="#111" stroke-width="1.5"/>
+ <path d="M38 13 Q41 11 46 11 L52 11 L52 22 L30 22Z M56 11 L62 11 Q66 11 69 14 L75 22 L56 22Z" fill="#CFE6FF"/>
+ <rect x="84" y="27" width="8" height="4" rx="2" fill="#FFE08A"/>
+ <g class="wheel"><circle cx="24" cy="38" r="9" fill="#222"/><circle cx="24" cy="38" r="4" fill="#bbb"/><rect x="23" y="30" width="2" height="16" fill="#bbb"/></g>
+ <g class="wheel"><circle cx="74" cy="38" r="9" fill="#222"/><circle cx="74" cy="38" r="4" fill="#bbb"/><rect x="73" y="30" width="2" height="16" fill="#bbb"/></g></svg>`;
+const ordinal = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
+$('ticks').innerHTML = QUESTIONS.map((q, i) => `<span><b>Q${i + 1}</b></span>`).join('') + '<span></span>';
+function drawTrack(ps, fin) {
+  const newly = fin.filter(p => !arrived.includes(p.id)).sort((a, b) => a.time - b.time);
+  newly.forEach(p => arrived.push(p.id));
+  if (!ps.length) return;
+  const lanes = $('lanes');
+  if (!lanes.querySelector('.car')) lanes.innerHTML = '';
+  const order = [...ps].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  order.forEach(p => {
+    let lane = document.getElementById('lane_' + p.id);
+    if (!lane) {
+      lane = document.createElement('div'); lane.className = 'lane'; lane.id = 'lane_' + p.id;
+      lane.innerHTML = `<div class="car"><span class="puff">💨</span>${carSvg(col(p.id))}<div class="nm"></div></div><div class="place"></div>`;
+      lanes.appendChild(lane);
+    }
+    const car = lane.querySelector('.car'), done = p.status === 'finished';
+    const w = lane.clientWidth - 96;
+    car.style.transform = `translateX(${(done ? 1 : p.answered / p.total) * w}px)`;
+    if (lastAns[p.id] != null && p.answered > lastAns[p.id]) { car.classList.remove('boost'); void car.offsetWidth; car.classList.add('boost'); }
+    lastAns[p.id] = p.answered;
+    car.classList.toggle('done', done);
+    const pos = arrived.indexOf(p.id) + 1;
+    lane.querySelector('.nm').innerHTML = esc(p.name) + (done ? `<small>🏁 ${ordinal(pos)} to finish · ${p.score}/${p.total} correct · ${fmt(p.time)}</small>` : `<small>Q${Math.min(p.answered + 1, p.total)} · ${p.answered}/${p.total} answered</small>`);
+    const rank = fin.findIndex(f => f.id === p.id);
+    lane.querySelector('.place').textContent = done && !ps.some(x => x.status !== 'finished') ? (['🥇', '🥈', '🥉'][rank] || '') : '';
+  });
+}
+function moveTokens(play, ps) {
+  const grid = $('qgrid'), seen = {};
+  const at = {};
+  play.forEach(p => { const k = Math.min(p.answered, QUESTIONS.length - 1); (at[k] = at[k] || []).push(p); });
+  QUESTIONS.forEach((q, i) => document.getElementById('qc' + i).classList.toggle('hot', !!at[i]));
+  Object.entries(at).forEach(([k, list]) => {
+    const card = document.getElementById('qc' + k);
+    list.sort((a, b) => String(a.id).localeCompare(String(b.id))).forEach((p, j) => {
+      let t = document.getElementById('tok_' + p.id), fresh = false;
+      if (!t) { t = document.createElement('div'); t.className = 'tok'; t.id = 'tok_' + p.id; t.style.opacity = 0; grid.appendChild(t); fresh = true; }
+      t.style.background = col(p.id); t.innerHTML = '<i></i>' + esc(p.name);
+      const x = card.offsetLeft + 14 + j * 128, y = card.offsetTop + card.offsetHeight - 50;
+      if (t.dataset.k !== k) { t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop'); }
+      t.dataset.k = k; t.style.transform = `translate(${x}px,${y}px)`;
+      if (fresh) requestAnimationFrame(() => t.style.opacity = 1); else t.style.opacity = 1;
+      seen[p.id] = 1;
+    });
+  });
+  grid.querySelectorAll('.tok').forEach(t => { if (!seen[t.id.slice(4)]) t.style.opacity = 0; });
+}
+let lastPs = [];
+window.addEventListener('resize', () => draw(lastPs));
 function draw(ps) {
+  lastPs = ps;
   const fin = ps.filter(p => p.status === 'finished').sort((a, b) => b.score - a.score || a.time - b.time);
   const play = ps.filter(p => p.status !== 'finished').sort((a, b) => b.answered - a.answered);
   const medals = ['🥇', '🥈', '🥉'];
@@ -62,19 +156,18 @@ function draw(ps) {
     <td>${p.status === 'finished' ? '✔ done' : 'Q' + Math.min(p.answered + 1, p.total)}</td>
     <td>${p.status === 'finished' ? '<b>' + p.score + ' / ' + p.total + '</b>' : 'playing…'}</td><td>${p.status === 'finished' ? fmt(p.time) : '–'}</td></tr>`).join('')
     : '<tr><td colspan="6" style="color:var(--mute)">Waiting for players…</td></tr>';
-  const at = {};
-  play.forEach(p => { const k = Math.min(p.answered, QUESTIONS.length - 1); (at[k] = at[k] || []).push(p.name); });
-  QUESTIONS.forEach((q, i) => {
-    const el = document.getElementById('who' + i); if (!el) return;
-    el.innerHTML = (at[i] || []).map(n => '<span>' + esc(n) + '</span>').join('');
-    document.getElementById('qc' + i).classList.toggle('hot', !!at[i]);
-  });
+  drawTrack(ps, fin);
+  moveTokens(play, ps);
   $('winner').innerHTML = (ps.length && !play.length) ? `<div class="winner" style="margin-top:16px">🏆 Winner: ${esc(fin[0].name)} · ${fin[0].score}/${fin[0].total} in ${fmt(fin[0].time)}</div>` : '';
 }
 $('qgrid').innerHTML = QUESTIONS.map((q, i) => `<div class="qcard" id="qc${i}"><span class="n">${i + 1}</span><span class="tag" style="background:${q.topic === 'Radicals' ? 'var(--orange)' : 'var(--blue)'}">${q.topic}</span>
   <div style="margin-top:8px">${q.q}</div><div class="ans">Answer: ${q.o[0]}  ·  ${q.why}</div><div class="who" id="who${i}"></div></div>`).join('');
-$('toggleAns').onclick = () => { const h = $('qbox').classList.toggle('hideans'); $('toggleAns').textContent = h ? 'Show answers' : 'Hide answers'; };
-window.addEventListener('load', () => { if (window.renderMathInElement) renderMathInElement($('qbox'), { delimiters: [{ left: '\\(', right: '\\)', display: false }] }); });
-poll(); setInterval(poll, 3000);
+$('toggleAns').onclick = () => { const h = $('qbox').classList.toggle('hideans'); $('toggleAns').textContent = h ? 'Show answers' : 'Hide answers'; draw(lastPs); };
+window.addEventListener('load', () => { if (window.renderMathInElement) renderMathInElement($('qbox'), { delimiters: [{ left: '\\(', right: '\\)', display: false }] }); draw(lastPs); });
+if (P.get('demo')) {
+  const D = [['d1', 'Omar'], ['d2', 'Sara'], ['d3', 'Yousef']].map(([id, name], i) => ({ id, name, answered: 0, total: 10, status: 'playing', score: '', time: '', sp: [0.55, 0.4, 0.3][i], t: 0 }));
+  $('status').textContent = 'Demo race (fake players)';
+  setInterval(() => { D.forEach(p => { if (p.status === 'finished') return; p.t += 3; if (Math.random() < p.sp) p.answered++; if (p.answered >= 10) { p.answered = 10; p.status = 'finished'; p.time = p.t; p.score = 10 - Math.floor(Math.random() * 4); } }); draw(D.map(p => ({ ...p }))); }, 2000);
+} else { poll(); setInterval(poll, 3000); }
 </script>
 </body></html>
