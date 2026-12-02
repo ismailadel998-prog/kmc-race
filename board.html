@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KMC Race · Live Board</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><img src="logo.png" alt="School logo"><div><small>KAUST MATHEMATICS COMPETITION · TRACK 2</small><h1>KMC Race · Live Board</h1></div></header>
+<main style="max-width:1100px">
+  <div class="card">
+    <div class="row">
+      <div><div style="font-weight:700;color:var(--navy)">Race code</div><div class="code" id="code"></div></div>
+      <div class="spacer"></div>
+      <div style="font-size:20px;max-width:520px">Students open<br><b id="link"></b><br>type their <b>name</b> and the <b>race code</b>, then press Start.</div>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="ghost" id="newRace">New race</button><span id="status" style="color:var(--mute)"></span></div>
+  </div>
+  <div id="winner"></div>
+  <div class="card" style="margin-top:16px;padding:0;overflow:hidden">
+    <table><thead><tr><th style="width:70px">#</th><th>Name</th><th>Progress</th><th>Score</th><th>Time</th></tr></thead><tbody id="rows">
+      <tr><td colspan="5" style="color:var(--mute)">Waiting for players…</td></tr></tbody></table>
+  </div>
+</main>
+<script src="config.js"></script><script src="questions.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const P = new URLSearchParams(location.search);
+let race = P.get('race');
+if (!race) { race = String(100 + Math.floor(Math.random() * 900)); history.replaceState(null, '', '?race=' + race); }
+$('code').textContent = race;
+const studentUrl = location.href.replace(/board\.html.*$/, '');
+$('link').textContent = studentUrl.replace(/^https?:\/\//, '');
+$('newRace').onclick = () => { location.search = '?race=' + (100 + Math.floor(Math.random() * 900)); };
+const fmt = s => s === '' || s == null ? '–' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function poll() {
+  if (!SCRIPT_URL) { $('status').textContent = 'Not connected: add the Apps Script URL in config.js'; return; }
+  try {
+    const r = await fetch(SCRIPT_URL + '?race=' + encodeURIComponent(race));
+    const d = await r.json();
+    draw(d.players || []);
+    $('status').textContent = 'Live · updated ' + new Date().toLocaleTimeString();
+  } catch (e) { $('status').textContent = 'Connecting…'; }
+}
+function draw(ps) {
+  const fin = ps.filter(p => p.status === 'finished').sort((a, b) => b.score - a.score || a.time - b.time);
+  const play = ps.filter(p => p.status !== 'finished').sort((a, b) => b.answered - a.answered);
+  const medals = ['🥇', '🥈', '🥉'];
+  const rows = [...fin.map((p, i) => [p, medals[i] || (i + 1)]), ...play.map(p => [p, '⏳'])];
+  $('rows').innerHTML = rows.length ? rows.map(([p, m]) => `<tr><td class="medal">${m}</td><td><b>${esc(p.name)}</b></td>
+    <td><div class="row" style="gap:8px"><div class="prog"><div style="width:${p.answered / p.total * 100}%"></div></div>${p.answered}/${p.total}</div></td>
+    <td>${p.status === 'finished' ? '<b>' + p.score + ' / ' + p.total + '</b>' : 'playing…'}</td><td>${p.status === 'finished' ? fmt(p.time) : '–'}</td></tr>`).join('')
+    : '<tr><td colspan="5" style="color:var(--mute)">Waiting for players…</td></tr>';
+  $('winner').innerHTML = (ps.length && !play.length) ? `<div class="winner" style="margin-top:16px">🏆 Winner: ${esc(fin[0].name)} · ${fin[0].score}/${fin[0].total} in ${fmt(fin[0].time)}</div>` : '';
+}
+poll(); setInterval(poll, 3000);
+</script>
+</body></html>

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KMC Race · Exponents & Radicals</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header><img src="logo.png" alt="School logo"><div><small>KAUST MATHEMATICS COMPETITION · TRACK 2</small><h1>KMC Race: Exponents & Radicals</h1></div></header>
+<main>
+  <section id="start" class="card">
+    <h2 style="margin-top:0;color:var(--navy)">Ready to race? 🏁</h2>
+    <p>10 questions · <b id="mins"></b> minutes · choose A, B, C, D or E. The player with the <b>most correct answers</b> wins; if there is a tie, the <b>fastest</b> wins.</p>
+    <label for="name">Your name</label><input id="name" maxlength="30" autocomplete="off" placeholder="Type your name">
+    <label for="race">Race code (from your teacher's screen)</label><input id="race" maxlength="12" autocomplete="off" inputmode="numeric" placeholder="e.g. 427">
+    <div class="err" id="startErr"></div>
+    <div class="row" style="margin-top:16px"><button id="go">Start the race</button></div>
+  </section>
+  <section id="play" class="card" hidden>
+    <div class="row"><span class="tag" id="topic"></span><b id="qnum"></b><span class="spacer"></span><div class="timer" id="timer">10:00</div></div>
+    <div class="bar"><div id="bar"></div></div>
+    <div class="q" id="q"></div>
+    <div class="opts" id="opts"></div>
+    <div class="row" style="margin-top:18px"><span class="spacer"></span><button id="next" class="blue" disabled>Next ➜</button></div>
+  </section>
+  <section id="done" class="card" hidden>
+    <h2 style="margin-top:0;color:var(--navy)" id="doneTitle">Finished! 🎉</h2>
+    <div class="row"><div><div>Score</div><div class="big" id="score"></div></div><div class="spacer"></div><div><div>Time</div><div class="big" id="time"></div></div></div>
+    <p id="sent" style="color:var(--mute)"></p>
+    <div class="review" id="review"></div>
+  </section>
+</main>
+<script src="config.js"></script><script src="questions.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const P = new URLSearchParams(location.search);
+$('mins').textContent = RACE_MINUTES;
+if (P.get('race')) $('race').value = P.get('race');
+const pid = Math.random().toString(36).slice(2, 10);
+let name = '', race = '', cur = 0, picks = [], orders = [], t0 = 0, tick = null, over = false;
+function render(el) { if (window.renderMathInElement) renderMathInElement(el, { delimiters: [{ left: '\\(', right: '\\)', display: false }] }); }
+function send(extra) {
+  if (!SCRIPT_URL) return;
+  const body = Object.assign({ race, id: pid, name, total: QUESTIONS.length, started: new Date(t0).toISOString() }, extra);
+  fetch(SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }).catch(() => {});
+}
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+$('go').onclick = () => {
+  name = $('name').value.trim(); race = $('race').value.trim();
+  if (!name) { $('startErr').textContent = 'Please type your name.'; return; }
+  if (!race) { $('startErr').textContent = 'Please type the race code from the teacher\'s screen.'; return; }
+  orders = QUESTIONS.map(q => shuffle([0, 1, 2, 3, 4]));
+  picks = QUESTIONS.map(() => null);
+  t0 = Date.now(); $('start').hidden = true; $('play').hidden = false;
+  send({ answered: 0, status: 'playing' });
+  tick = setInterval(timer, 250); show();
+};
+function timer() {
+  const left = Math.max(0, RACE_MINUTES * 60 - (Date.now() - t0) / 1000);
+  const m = Math.floor(left / 60), s = Math.floor(left % 60);
+  $('timer').textContent = m + ':' + String(s).padStart(2, '0');
+  $('timer').classList.toggle('low', left < 60);
+  if (left <= 0) finish(true);
+}
+function show() {
+  const q = QUESTIONS[cur];
+  $('topic').textContent = q.topic; $('topic').style.background = q.topic === 'Radicals' ? 'var(--orange)' : 'var(--blue)';
+  $('qnum').textContent = 'Question ' + (cur + 1) + ' of ' + QUESTIONS.length;
+  $('bar').style.width = (cur / QUESTIONS.length * 100) + '%';
+  $('q').innerHTML = q.q;
+  $('opts').innerHTML = orders[cur].map((k, i) => `<button class="opt" data-k="${k}"><span class="L">${'ABCDE'[i]}</span><span>${q.o[k]}</span></button>`).join('');
+  $('next').disabled = true; $('next').textContent = cur === QUESTIONS.length - 1 ? 'Finish ✔' : 'Next ➜';
+  document.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.opt').forEach(x => x.classList.remove('sel')); b.classList.add('sel');
+    picks[cur] = +b.dataset.k; $('next').disabled = false;
+  });
+  render($('play'));
+}
+$('next').onclick = () => {
+  if (picks[cur] === null) return;
+  cur++;
+  if (cur >= QUESTIONS.length) finish(false);
+  else { send({ answered: cur, status: 'playing' }); show(); }
+};
+function finish(timeUp) {
+  if (over) return; over = true; clearInterval(tick);
+  const used = Math.min(RACE_MINUTES * 60, Math.round((Date.now() - t0) / 1000));
+  const score = picks.filter(p => p === 0).length;
+  send({ answered: picks.filter(p => p !== null).length, status: 'finished', score, time: used, answers: picks.map((p, i) => p === null ? '-' : 'ABCDE'[orders[i].indexOf(p)]) });
+  $('play').hidden = true; $('done').hidden = false;
+  $('doneTitle').textContent = timeUp ? 'Time is up! ⏰' : 'Finished! 🎉';
+  $('score').textContent = score + ' / ' + QUESTIONS.length;
+  $('time').textContent = Math.floor(used / 60) + ':' + String(used % 60).padStart(2, '0');
+  $('sent').textContent = SCRIPT_URL ? 'Your result was sent to the teacher. Look at the big screen!' : '(Offline mode: results are not saved.)';
+  $('review').innerHTML = '<h3 style="color:var(--navy)">Check your answers</h3>' + QUESTIONS.map((q, i) => {
+    const ok = picks[i] === 0;
+    const yours = picks[i] === null ? 'no answer' : q.o[picks[i]];
+    return `<div class="item"><b>${i + 1}.</b> ${q.q}<br>${ok ? '<span class="ok">✓ Correct</span>' : `<span class="bad">✗ You chose ${yours}</span>`} · Answer: <b>${q.o[0]}</b><br><span style="color:var(--mute)">${q.why}</span></div>`;
+  }).join('');
+  render($('done'));
+}
+</script>
+</body></html>
