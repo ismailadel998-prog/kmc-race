@@ -1,6 +1,15 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KMC Race · Live Board</title><link rel="stylesheet" href="style.css?v=2"></head>
+<title>KMC Race · Live Board</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<link rel="stylesheet" href="style.css?v=3">
+<style>.qgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.qcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:20px;position:relative}
+.qcard .n{display:inline-flex;width:34px;height:34px;border-radius:50%;background:var(--navy);color:#fff;font-weight:800;align-items:center;justify-content:center;margin-right:8px;font-size:16px}
+.qcard .ans{margin-top:8px;color:var(--green);font-weight:700}.qcard .who{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+.qcard .who span{background:var(--blue);color:#fff;border-radius:20px;padding:2px 10px;font-size:15px;font-weight:700}
+.qcard.hot{border:2px solid var(--blue)}.hideans .ans{display:none}
+@media(max-width:800px){.qgrid{grid-template-columns:1fr}}</style></head>
 <body>
 <header><img src="logo.png" alt="School logo"><div><small>KAUST MATHEMATICS COMPETITION · TRACK 2</small><h1>KMC Race · Live Board</h1></div></header>
 <main style="max-width:1100px">
@@ -14,11 +23,15 @@
   </div>
   <div id="winner"></div>
   <div class="card" style="margin-top:16px;padding:0;overflow:hidden">
-    <table><thead><tr><th style="width:70px">#</th><th>Name</th><th>Progress</th><th>Score</th><th>Time</th></tr></thead><tbody id="rows">
-      <tr><td colspan="5" style="color:var(--mute)">Waiting for players…</td></tr></tbody></table>
+    <table><thead><tr><th style="width:70px">#</th><th>Name</th><th>Progress</th><th>Now on</th><th>Score</th><th>Time</th></tr></thead><tbody id="rows">
+      <tr><td colspan="6" style="color:var(--mute)">Waiting for players…</td></tr></tbody></table>
+  </div>
+  <div class="card hideans" id="qbox" style="margin-top:16px">
+    <div class="row"><h2 style="margin:0;color:var(--navy)">The questions</h2><span class="spacer"></span><button class="ghost" id="toggleAns">Show answers</button></div>
+    <div class="qgrid" id="qgrid"></div>
   </div>
 </main>
-<script src="config.js?v=2"></script><script src="questions.js?v=2"></script>
+<script src="config.js?v=3"></script><script src="questions.js?v=3"></script>
 <script>
 const $ = id => document.getElementById(id);
 const P = new URLSearchParams(location.search);
@@ -46,10 +59,22 @@ function draw(ps) {
   const rows = [...fin.map((p, i) => [p, medals[i] || (i + 1)]), ...play.map(p => [p, '⏳'])];
   $('rows').innerHTML = rows.length ? rows.map(([p, m]) => `<tr><td class="medal">${m}</td><td><b>${esc(p.name)}</b></td>
     <td><div class="row" style="gap:8px"><div class="prog"><div style="width:${p.answered / p.total * 100}%"></div></div>${p.answered}/${p.total}</div></td>
+    <td>${p.status === 'finished' ? '✔ done' : 'Q' + Math.min(p.answered + 1, p.total)}</td>
     <td>${p.status === 'finished' ? '<b>' + p.score + ' / ' + p.total + '</b>' : 'playing…'}</td><td>${p.status === 'finished' ? fmt(p.time) : '–'}</td></tr>`).join('')
-    : '<tr><td colspan="5" style="color:var(--mute)">Waiting for players…</td></tr>';
+    : '<tr><td colspan="6" style="color:var(--mute)">Waiting for players…</td></tr>';
+  const at = {};
+  play.forEach(p => { const k = Math.min(p.answered, QUESTIONS.length - 1); (at[k] = at[k] || []).push(p.name); });
+  QUESTIONS.forEach((q, i) => {
+    const el = document.getElementById('who' + i); if (!el) return;
+    el.innerHTML = (at[i] || []).map(n => '<span>' + esc(n) + '</span>').join('');
+    document.getElementById('qc' + i).classList.toggle('hot', !!at[i]);
+  });
   $('winner').innerHTML = (ps.length && !play.length) ? `<div class="winner" style="margin-top:16px">🏆 Winner: ${esc(fin[0].name)} · ${fin[0].score}/${fin[0].total} in ${fmt(fin[0].time)}</div>` : '';
 }
+$('qgrid').innerHTML = QUESTIONS.map((q, i) => `<div class="qcard" id="qc${i}"><span class="n">${i + 1}</span><span class="tag" style="background:${q.topic === 'Radicals' ? 'var(--orange)' : 'var(--blue)'}">${q.topic}</span>
+  <div style="margin-top:8px">${q.q}</div><div class="ans">Answer: ${q.o[0]}  ·  ${q.why}</div><div class="who" id="who${i}"></div></div>`).join('');
+$('toggleAns').onclick = () => { const h = $('qbox').classList.toggle('hideans'); $('toggleAns').textContent = h ? 'Show answers' : 'Hide answers'; };
+window.addEventListener('load', () => { if (window.renderMathInElement) renderMathInElement($('qbox'), { delimiters: [{ left: '\\(', right: '\\)', display: false }] }); });
 poll(); setInterval(poll, 3000);
 </script>
 </body></html>
