@@ -27,7 +27,7 @@
 .ticks{position:absolute;left:100px;right:78px;top:0;bottom:0;display:flex;justify-content:space-between;pointer-events:none}
 .ticks span{width:0;border-left:1px dotted rgba(255,255,255,.25);position:relative}
 .ticks span b{position:absolute;bottom:2px;left:-12px;color:rgba(255,255,255,.55);font-size:12px}
-.car{position:absolute;top:10px;left:0;width:96px;transition:transform 1.4s cubic-bezier(.3,.9,.4,1.05)}
+.car{position:absolute;top:10px;left:0;width:96px;transition:left 1.4s cubic-bezier(.3,.9,.4,1.05)}
 .car svg{width:96px;height:48px;display:block}
 .car .wheel{transform-box:fill-box;transform-origin:center;animation:spin .35s linear infinite}
 .car.done .wheel{animation:none}@keyframes spin{to{transform:rotate(360deg)}}
@@ -112,8 +112,7 @@ function drawTrack(ps, fin) {
       lanes.appendChild(lane);
     }
     const car = lane.querySelector('.car'), done = p.status === 'finished';
-    const w = lane.clientWidth - 96;
-    car.style.transform = `translateX(${(done ? 1 : p.answered / p.total) * w}px)`;
+    car.style.left = `calc(${done ? 1 : p.answered / p.total} * (100% - 96px))`;
     if (lastAns[p.id] != null && p.answered > lastAns[p.id]) { car.classList.remove('boost'); void car.offsetWidth; car.classList.add('boost'); }
     lastAns[p.id] = p.answered;
     car.classList.toggle('done', done);
